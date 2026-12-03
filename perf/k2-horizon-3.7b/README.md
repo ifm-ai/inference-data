@@ -4,7 +4,7 @@ See the [top-level README](../../README.md) for the shared layout, record schema
 
 ## Cells in this dataset
 
-**454 points / 1362 leaves / 129.9 MB.**
+**454 points / 1362 leaves / 129.8 MB.**
 
 | cell (placement/runtime/dtype) | points | leaves |
 |---|---:|---:|
