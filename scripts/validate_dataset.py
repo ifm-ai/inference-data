@@ -214,11 +214,13 @@ def check_upstream(
             continue
         if isinstance(output_lens, list) and index < len(output_lens):
             achieved = output_lens[index]
-            if series and len(series) != max(achieved - 1, 0):
-                # The runtime reported fewer intervals than it generated
-                # tokens. Timing coverage is then incomplete for this request.
-                report.warn(
-                    "ITLS_SHORT",
+            # itls_us holds one interval per streamed chunk, not per token.
+            # A chunk can carry several tokens, so fewer intervals than tokens
+            # is normal and is not missing timing. More intervals than tokens
+            # is impossible and indicates a corrupted series.
+            if series and len(series) > max(achieved - 1, 0):
+                report.error(
+                    "ITLS_TOO_LONG",
                     f"{rel}: request {index} has {len(series)} intervals for "
                     f"{achieved} output tokens",
                 )
@@ -272,7 +274,7 @@ def check_identity(
                 f"(short by {shortfall}, tolerance {SHORTFALL_TOLERANCE})",
             )
         elif shortfall > 0:
-            report.warn(
+            report.info(
                 "OUTPUT_SHORTFALL_WITHIN_TOLERANCE",
                 f"{rel}: requested osl {osl}, server returned {got[0]} "
                 f"(short by {shortfall})",
@@ -395,7 +397,6 @@ def check_cell(
                     "POINT_RUN_SET",
                     f"{rel_point}: runs {found} (expected {list(RUNS)})",
                 )
-            per_run_itl: dict[int, tuple[int, ...] | None] = {}
             per_run_out: dict[int, tuple[int, ...] | None] = {}
             for run in found:
                 leaf = conc_dir / f"run{run}_results.json.gz"
@@ -409,25 +410,17 @@ def check_cell(
                 check_upstream(data, rel, isl, osl, concurrency, report)
                 check_identity(data, rel, concurrency, point_dir.name, report)
                 upstream = data.get("upstream") or {}
-                itls = upstream.get("itls_us")
-                per_run_itl[run] = (
-                    tuple(len(x) for x in itls) if isinstance(itls, list) else None
-                )
                 outs = upstream.get("output_lens")
                 per_run_out[run] = tuple(outs) if isinstance(outs, list) else None
             # Repetitions of one point must agree on what they produced.
-            shapes = {v for v in per_run_itl.values() if v is not None}
-            if len(shapes) > 1:
-                report.warn(
-                    "RUNS_DISAGREE_ITL",
-                    f"{rel_point}: interval counts differ between runs {sorted(shapes)}",
-                )
+            # Interval counts are not compared: multi-token chunks make the
+            # count depend on streaming behaviour, not on the work performed.
             outcomes = {v for v in per_run_out.values() if v is not None}
             if len(outcomes) > 1:
                 lengths = {v[0] for v in outcomes if v}
                 spread = max(lengths) - min(lengths) if lengths else 0
                 if spread <= REPETITION_TOLERANCE:
-                    report.warn(
+                    report.info(
                         "RUNS_DIFFER_WITHIN_TOLERANCE",
                         f"{rel_point}: output_lens {sorted(outcomes)} differ by "
                         f"{spread} (tolerance {REPETITION_TOLERANCE})",
