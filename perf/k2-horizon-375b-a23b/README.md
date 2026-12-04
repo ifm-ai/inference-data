@@ -4,7 +4,7 @@ See the [top-level README](../../README.md) for the shared layout, record schema
 
 ## Cells in this dataset
 
-**414 points / 1242 leaves / 126.6 MB.**
+**410 points / 1230 leaves / 118.1 MB.**
 
 | cell (placement/runtime/dtype) | points | leaves |
 |---|---:|---:|
@@ -14,9 +14,9 @@ See the [top-level README](../../README.md) for the shared layout, record schema
 | `1x8/sglang/fp8` | 62 | 186 |
 | `1x8/vllm/bf16` | 62 | 186 |
 | `1x8/vllm/fp8` | 62 | 186 |
-| `2x8/sglang/bf16` | 21 | 63 |
-| `2x8/sglang/fp8` | 21 | 63 |
-| `2x8/vllm/bf16` | 21 | 63 |
-| `2x8/vllm/fp8` | 21 | 63 |
+| `2x8/sglang/bf16` | 20 | 60 |
+| `2x8/sglang/fp8` | 20 | 60 |
+| `2x8/vllm/bf16` | 20 | 60 |
+| `2x8/vllm/fp8` | 20 | 60 |
 
 `2x8` means two hosts with eight GPUs each. See [Repository layout](../../README.md#repository-layout) for the layout.
