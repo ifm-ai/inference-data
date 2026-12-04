@@ -2,11 +2,11 @@
 """Prepare one archived K2-Horizon run record for publication.
 
 The campaign archiver (schema ``perfhc.inference_perf_data.run.v1``) keeps
-``upstream.itls_us``, one
-integer-microsecond inter-token-latency (ITL) array per request — the
-per-block timing data. The published form keeps every field, including
-those raw per-token timing arrays, and adds per-request ITL statistics
-alongside them.
+``upstream.itls_us``, one integer-microsecond inter-chunk latency array per
+request. A chunk is one streamed response event and can carry several tokens,
+so the array is shorter than the token count for runtimes that batch tokens.
+The published form keeps every field, including those raw timing arrays, and
+adds per-request latency statistics alongside them.
 
 Transform, applied to one leaf ``result.json``:
 
@@ -14,7 +14,7 @@ Transform, applied to one leaf ``result.json``:
   ``scope``, ``token_ids_requested``, ``qualification``, ``streams``, and
   all ``upstream`` aggregates and arrays: ``duration``, token totals,
   throughputs, per-request ``ttfts``, ``input_lens``, ``output_lens``,
-  errors, and ``itls_us`` (per-block timing);
+  errors, and ``itls_us`` (per-chunk timing);
 * drop the packaging provenance blocks ``_archive`` and ``_encoding``
   (they reference campaign stage paths and harness internals; per-run
   lineage is carried by the published manifests instead);

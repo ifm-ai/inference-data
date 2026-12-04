@@ -51,9 +51,13 @@ Each `run*_results.json.gz` file is one result from the InferenceX benchmark
 client. A record contains:
 
 - the request: input tokens, output tokens, and concurrency;
-- the timings: time to first token, inter-token latency, and total duration;
+- the timings: time to first token, inter-chunk latency, and total duration;
 - the throughput: input, output, and total tokens per second;
 - the outcome: completed tokens, request errors, and the qualification result.
+
+`upstream.itls_us` records the latency between streamed response chunks. A
+chunk can contain several tokens, so the interval count can be lower than the
+output-token count; it is not a per-token series.
 
 The full field set is in each record. The file is self-contained.
 
@@ -101,7 +105,8 @@ The validator checks:
 - both runtimes have the same coverage when both can run.
 
 The exit status is 0 for a clean dataset, 1 for an error, and 2 for warnings
-only. Use `--json` for a machine-readable report.
+only. Informational findings record the known structural limits below. They
+do not affect the exit status. Use `--json` for a machine-readable report.
 
 ## Measurement grid
 
