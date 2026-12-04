@@ -101,7 +101,8 @@ The validator checks:
 - both runtimes have the same coverage when both can run.
 
 The exit status is 0 for a clean dataset, 1 for an error, and 2 for warnings
-only. Use `--json` for a machine-readable report.
+only. Informational findings record the known structural limits below. They
+do not affect the exit status. Use `--json` for a machine-readable report.
 
 ## Measurement grid
 

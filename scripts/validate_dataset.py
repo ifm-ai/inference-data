@@ -10,9 +10,11 @@ dtype covers the same point shapes in its sibling dtype. ``reproduce.py``
 re-emits launch commands and the publisher only writes; neither reads the
 shipped tree back. This tool does.
 
-Exit status is 0 when nothing is reported, 1 when any ERROR is reported, and 2
-when only WARNINGs are reported. Each finding carries a stable code so a known
-condition can be allowed with ``--allow`` instead of being re-explained.
+Exit status is 0 when no ERROR or WARNING is reported, 1 when any ERROR is
+reported, and 2 when only WARNINGs are reported. INFO findings document known
+structural limits and do not affect the exit status. Each finding carries a
+stable code so a known condition can be allowed with ``--allow`` instead of
+being re-explained.
 
 Usage:
     python3 scripts/validate_dataset.py [--dataset-root perf] [--json]
@@ -96,8 +98,11 @@ README_TOTAL_RE = re.compile(
 README_ROW_RE = re.compile(r"^\| `([^`]+)` \| (\d+) \| (\d+) \|$", re.M)
 
 # Findings that are real but explainable, reported as WARNING not ERROR.
+# INFO findings are documented structural limits; they stay visible in the
+# inventory but do not count as warnings or affect the exit status.
 ERROR = "ERROR"
 WARNING = "WARNING"
+INFO = "INFO"
 
 
 class Report:
@@ -118,6 +123,9 @@ class Report:
     def warn(self, code: str, detail: str) -> None:
         self.add(WARNING, code, detail)
 
+    def info(self, code: str, detail: str) -> None:
+        self.add(INFO, code, detail)
+
     @property
     def errors(self) -> int:
         return sum(1 for s, _, _ in self.items if s == ERROR)
@@ -125,6 +133,10 @@ class Report:
     @property
     def warnings(self) -> int:
         return sum(1 for s, _, _ in self.items if s == WARNING)
+
+    @property
+    def infos(self) -> int:
+        return sum(1 for s, _, _ in self.items if s == INFO)
 
 
 def nearest_rank(values: list[int], fraction: float) -> int | None:
@@ -538,11 +550,14 @@ def check_required_grid(
     # cell, so the demonstrated ceiling is the largest total any published
     # point completed. Points above it are physically infeasible, not
     # missing data; the campaign keeps demonstrating new ceilings and the
-    # required grid follows.
+    # required grid follows. A ceiling within CONTEXT_SLACK of the context is
+    # a runtime reserve, not a KV cap: required_isl_points already treats it
+    # as full context, so no grid point is lost and there is nothing to
+    # report. A lower ceiling is a hardware limit and is reported as INFO.
     totals = [isl + osl for shape in shapes for isl, osl in [parse(shape)]]
     admitted = max(totals) if totals else None
-    if admitted is not None and admitted < context:
-        report.warn(
+    if admitted is not None and admitted < context - CONTEXT_SLACK:
+        report.info(
             "GRID_BELOW_CONTEXT",
             f"{rel}: demonstrated ceiling {admitted} tokens is below the "
             f"receipt context {context}; required grid capped accordingly",
@@ -592,7 +607,7 @@ def point_shapes(cell_dir: Path) -> set[str]:
 # Cells whose dtype sibling structurally cannot exist. Keyed by
 # (model, placement, runtime); the value is the dtype the cell is measured
 # in plus the reason class. check_dtype_parity reports such single-dtype
-# cells as DTYPE_PAIR_STRUCTURAL (WARNING) instead of DTYPE_PAIR_INCOMPLETE
+# cells as DTYPE_PAIR_STRUCTURAL (INFO) instead of DTYPE_PAIR_INCOMPLETE
 # (ERROR). The waiver only fires while the sibling is absent: if a sibling
 # cell ever appears, ordinary parity checks apply to it. Provenance for
 # every entry is in REFRESH-POLICY.md and the PR #61 dtype-scope comment
@@ -653,7 +668,7 @@ def check_dtype_parity(
                 (model_dir.name, placement, runtime)
             )
             if waiver is not None and dtypes[0] == waiver[0]:
-                report.warn(
+                report.info(
                     "DTYPE_PAIR_STRUCTURAL",
                     f"{model_dir.as_posix()}/{placement}/{runtime}: only "
                     f"{dtypes[0]} measured ({counts[dtypes[0]]} points); "
@@ -708,7 +723,7 @@ def check_dtype_parity(
 # Runtimes that structurally cannot produce a cell for a (model, placement,
 # dtype). Keyed by (model, placement, dtype); the value is the runtime that
 # exists plus the reason class. check_runtime_parity reports single-runtime
-# cells as RUNTIME_STRUCTURAL (WARNING) instead of RUNTIME_MISSING_COVERAGE
+# cells as RUNTIME_STRUCTURAL (INFO) instead of RUNTIME_MISSING_COVERAGE
 # (ERROR). Same contract as STRUCTURAL_DTYPE_CELLS: the waiver only fires
 # while the sibling runtime is absent.
 #
@@ -781,7 +796,7 @@ def check_runtime_parity(
                 (model_dir.name, placement, dtype)
             )
             if waiver is not None and runtimes[0] == waiver[0]:
-                report.warn(
+                report.info(
                     "RUNTIME_STRUCTURAL",
                     f"{model_dir.as_posix()}/{placement}/{dtype}: only "
                     f"{runtimes[0]} measured ({len(by_runtime[runtimes[0]])} "
@@ -958,6 +973,7 @@ def main() -> int:
                     "bytes": total_size,
                     "errors": report.errors,
                     "warnings": report.warnings,
+                    "informational": report.infos,
                     "findings": [
                         {"severity": s, "code": c, "detail": d}
                         for s, c, d in report.items
@@ -976,7 +992,10 @@ def main() -> int:
             f"{len(model_dirs)} models / {total_points} points / {total_leaves} leaves "
             f"/ {total_size / 1e6:.1f} MB"
         )
-        print(f"{report.errors} error(s), {report.warnings} warning(s)")
+        print(
+            f"{report.errors} error(s), {report.warnings} warning(s), "
+            f"{report.infos} informational finding(s)"
+        )
 
     if report.errors:
         return 1
